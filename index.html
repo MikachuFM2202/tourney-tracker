@@ -1737,7 +1737,7 @@ dialog.pop.turn { --H: 100vw; width: 100dvh; height: 100vw; inset: 0 auto auto 0
   function renderXmas() {
     if (!XM) {
       XM = h('div', null, h('p', { class: 'note', text: 'Loading the draw…' }));
-      import('./assets/xmas/santa.js?v=2').then(function (m) { xmLive = m.mount(XM, { get: lget, set: lset }); }).catch(function (e) {
+      import('./assets/xmas/santa.js?v=3').then(function (m) { xmLive = m.mount(XM, { get: lget, set: lset }); }).catch(function (e) {
         console.error('christmas failed', e);
         XM.textContent = ''; XM.appendChild(h('p', { class: 'note', text: 'The draw could not load. Check the connection and reload the page.' }));
       });

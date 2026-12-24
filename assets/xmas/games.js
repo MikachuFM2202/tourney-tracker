@@ -96,7 +96,7 @@ export function mountGames({ el, head, people, hat, pic, store }) {
     const s = 92, x = px - s / 2, y = H - 118;
     if (pics[p.id]) { if (pics[p.id].naturalWidth) c.drawImage(pics[p.id], x, y, s, s); }
     else { c.fillStyle = p.c; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(px, y + s / 2, s * 0.4, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.font = '800 44px Outfit, sans-serif'; c.fillText(p.n[0], px, y + s / 2 + 2); }
-    if (hatImg.naturalWidth) { const w = s * (p.hat[3] || 66) / 100, hh = w * 0.6; c.save(); c.translate(x + s * p.hat[0] / 100, y + s * p.hat[1] / 100 + hh / 2); c.rotate(p.hat[2] * Math.PI / 180); c.drawImage(hatImg, -w / 2, -hh / 2, w, hh); c.restore(); }
+    if (p.hat && hatImg.naturalWidth) { const w = s * (p.hat[3] || 66) / 100, hh = w * 0.6; c.save(); c.translate(x + s * p.hat[0] / 100, y + s * p.hat[1] / 100 + hh / 2); c.rotate(p.hat[2] * Math.PI / 180); c.drawImage(hatImg, -w / 2, -hh / 2, w, hh); c.restore(); }
   }
   B.start = () => {
     const p = any(people), LEN = 40; let s = 0, items = [], next = 0, t = 0, prev = performance.now();

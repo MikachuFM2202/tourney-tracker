@@ -1,22 +1,22 @@
 /* Christmas tab: Secret Santa draw. The draw itself runs on the small server in santa-worker/.
    The spin is a 1960s TV scene change: a head flies at the screen, spinning, over a sunburst. */
-import { mountGames } from './games.js?v=1';
+import { mountGames } from './games.js?v=2';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const API = LOCAL ? 'http://localhost:8787' : 'https://casual-sg-santa.mikachufm2202.workers.dev';
-/* put a sound file here to use it instead of the built-in one, e.g. new URL('spin.mp3', import.meta.url).href */
-const SOUND = '';
-const PIC = (id) => new URL(id + '.webp?v=1', import.meta.url).href;
-/* hat: [centre x %, top %, turn in degrees, width % if not 66] */
+/* the spin sound swells and fades once per head. SWELL = [start, length] in seconds of that part of the file */
+const SOUND = new URL('spin.mp3?v=1', import.meta.url).href, SWELL = [0.1, 1.45];
+const PIC = (id) => new URL(id + '.webp?v=2', import.meta.url).href;
+/* photos already wear a hat; the letters get a drawn one: [centre x %, top %, turn in degrees, width % if not 66] */
 const PEOPLE = [
-  { id: 'rosie', n: 'Rosie', pic: 1, hat: [52, -17, 4] },
-  { id: 'mika', n: 'Mika', pic: 1, hat: [54, -18, 6] },
-  { id: 'barath', n: 'Barath', pic: 1, hat: [60, -17, 16] },
-  { id: 'anand', n: 'Anand', pic: 1, hat: [50, -15, 0] },
-  { id: 'ash', n: 'Ash', pic: 1, hat: [52, -17, 4] },
+  { id: 'rosie', n: 'Rosie', pic: 1 },
+  { id: 'mika', n: 'Mika', pic: 1 },
+  { id: 'barath', n: 'Barath', pic: 1 },
+  { id: 'anand', n: 'Anand', pic: 1 },
+  { id: 'ash', n: 'Ash', pic: 1 },
   { id: 'cynthia', n: 'Cynthia', c: '#8e44ad', hat: [50, -14, 0] },
-  { id: 'maddy', n: 'Maddy', pic: 1, hat: [51, -34, 0, 98] },
-  { id: 'karthi', n: 'Karthi', pic: 1, hat: [54, -16, 6] },
+  { id: 'maddy', n: 'Maddy', pic: 1 },
+  { id: 'karthi', n: 'Karthi', pic: 1 },
   { id: 'isla', n: 'Isla', c: '#c2410c', hat: [50, -14, 0] },
   { id: 'jolene', n: 'Jolene', c: '#0e7490', hat: [50, -14, 0] },
 ];
@@ -66,7 +66,7 @@ dialog.xm-d{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-
 @keyframes xmr{to{transform:rotate(360deg)}}
 .xm-fly{position:absolute;left:50%;top:50%;--s:min(62vw,52vh);width:var(--s);height:var(--s);margin:calc(var(--s)/-2);will-change:transform}
 .xm-card{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:64px 20px 32px;text-align:center;--s:min(56vw,38vh)}
-.xm-card .xm-head{margin-top:calc(var(--s)*.26)}
+.xm-card .xm-head:has(svg){margin-top:calc(var(--s)*.26)}
 .xm-card h2{font-family:var(--display);font-weight:800;font-size:clamp(44px,14vw,96px);line-height:.95;letter-spacing:-.03em;text-shadow:0 4px 0 rgba(0,0,0,.3)}
 .xm-card p{font-weight:700;font-size:18px;max-width:30ch;text-shadow:0 1px 3px rgba(0,0,0,.65)}
 .xm-card button{font-weight:800;font-size:17px;border:0;border-radius:999px;padding:14px 28px;background:#fff;color:#8d0f19}
@@ -85,20 +85,20 @@ function el(tag, a, ...kids) {
   return e;
 }
 function head(p) {
+  if (p.pic) return el('span', { class: 'xm-head' }, el('img', { src: PIC(p.id), alt: '', width: 640, height: 640, draggable: 'false' }));
   const s = el('span', { class: 'xm-head', style: `--x:${p.hat[0]}%;--y:${p.hat[1]}%;--r:${p.hat[2]}deg;--w:${p.hat[3] || 66}%` },
-    p.pic ? el('img', { src: PIC(p.id), alt: '', width: 512, height: 512, draggable: 'false' })
-      : el('span', { class: 'ini', style: 'background:' + p.c, 'aria-hidden': 'true' }, el('i', { text: p.n[0] })));
+    el('span', { class: 'ini', style: 'background:' + p.c, 'aria-hidden': 'true' }, el('i', { text: p.n[0] })));
   s.insertAdjacentHTML('beforeend', HAT);
   return s;
 }
 
-/* ---------- sound: made in the browser, so there is nothing to download ---------- */
-let ac = null, file = null;
+/* ---------- sound: the spin file, plus a chord and bells for the landing ---------- */
+let ac = null, raw = null, swirl = null, ready = null;
 function wake() { // must run inside a tap, or phones keep the sound off
   try {
-    if (SOUND) { file = file || new Audio(SOUND); file.muted = true; file.play().then(() => { file.pause(); file.muted = false; file.currentTime = 0; }, () => {}); return; }
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     ac.resume();
+    if (!ready && raw) ready = raw.then((b) => b && ac.decodeAudioData(b.slice(0))).then((b) => { swirl = b || null; }).catch(() => { ready = null; });
   } catch (e) { ac = null; }
 }
 function env(t, a, d, v, to) { const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(to); return g; }
@@ -108,32 +108,24 @@ function brass(t, notes, d, v, out) {
   f.connect(env(t, 0.02, d, v, out));
   notes.forEach((n) => [-6, 6].forEach((c) => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 440 * 2 ** ((n - 69) / 12); o.detune.value = c; o.connect(f); o.start(t); o.stop(t + d + 0.1); }));
 }
-function whoosh(t, d, v, out) {
-  const b = ac.createBuffer(1, ac.sampleRate * d, ac.sampleRate), x = b.getChannelData(0);
-  for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1;
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(); s.buffer = b; f.type = 'bandpass'; f.Q.value = 1.4;
-  f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(3200, t + d * 0.6); f.frequency.exponentialRampToValueAtTime(400, t + d);
-  s.connect(f); f.connect(env(t, d * 0.55, d * 0.4, v, out)); s.start(t);
-}
 function bell(t, v, out) { [2093, 3520, 5274, 6645].forEach((hz, i) => { const o = ac.createOscillator(); o.frequency.value = hz; o.connect(env(t, 0.004, 0.22 - i * 0.03, v / (i + 1), out)); o.start(t); o.stop(t + 0.3); }); }
 let bus = null;
-function play(ms) { // ms = length of each pass; the last one is the landing
-  if (SOUND && file) { file.currentTime = 0; file.play().catch(() => {}); return; }
+function play(ms) { // ms = length of each pass; the file is sped up or slowed so one swell fits one pass
   if (!ac) return;
   bus = ac.createDynamicsCompressor(); bus.connect(ac.destination);
-  let t = ac.currentTime + 0.03;
+  let t = ac.currentTime + 0.02;
   ms.forEach((m, i) => {
-    const d = m / 1000, up = i % 4;
-    whoosh(t, d, 0.35, bus);
-    if (i < ms.length - 1) { brass(t, [55, 59, 62, 65].map((n) => n + up), d * 0.7, 0.13, bus); bell(t, 0.08, bus); bell(t + d / 2, 0.05, bus); }
-    else { brass(t + d * 0.55, [48, 60, 64, 67, 72, 76], 1.5, 0.16, bus); for (let k = 0; k < 14; k++) bell(t + d * 0.55 + k * 0.13, 0.09 * (1 - k / 16), bus); }
+    const d = m / 1000;
+    if (swirl) { const s = ac.createBufferSource(); s.buffer = swirl; s.playbackRate.value = SWELL[1] / d; s.connect(bus); s.start(t, SWELL[0], SWELL[1]); }
+    if (i === ms.length - 1) { brass(t + d * 0.7, [48, 60, 64, 67, 72, 76], 1.5, 0.16, bus); for (let k = 0; k < 12; k++) bell(t + d * 0.7 + k * 0.13, 0.09 * (1 - k / 14), bus); }
     t += d;
   });
 }
-function hush() { if (bus) { bus.disconnect(); bus = null; } if (file) file.pause(); }
+function hush() { if (bus) { bus.disconnect(); bus = null; } }
 
 export function mount(root, store) {
   if (!document.getElementById('xm-css')) document.head.append(el('style', { id: 'xm-css', text: CSS }));
+  raw = raw || fetch(SOUND).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   PEOPLE.forEach((p) => { if (p.pic) new Image().src = PIC(p.id); });
   let st = null, down = false, pw = '', orgMsg = '', busy = false;
   const live = el('div', { class: 'xm' }), org = el('details', { class: 'xm-org' }), dlg = el('dialog', { class: 'xm-d', 'aria-label': 'Secret Santa draw' });
@@ -213,7 +205,7 @@ export function mount(root, store) {
       poll(); return;
     }
     const to = BY[r.body.to];
-    if (spin) await show(to);
+    if (spin) { await Promise.race([ready, wait(1500)]); await show(to); } // give the sound a moment to load
     busy = false;
     take(r.body.state);
     if (!dlg.open) return;
@@ -222,9 +214,9 @@ export function mount(root, store) {
   }
   async function show(to) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const me = ++run, others = st.people.filter((x) => x.in && x.id !== to.id).map((x) => BY[x.id]);
+    const me = ++run, others = PEOPLE.filter((p) => p.pic && p.id !== to.id);
     for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
-    const seqn = Array.from({ length: 9 }, (_, i) => others[i % others.length]), ms = [520, 480, 440, 420, 420, 440, 500, 620, 820, 1300];
+    const seqn = Array.from({ length: 6 }, (_, i) => others[i % others.length]), ms = [700, 720, 780, 860, 980, 1150, 1450];
     dlg.textContent = ''; dlg.append(el('div', { class: 'xm-ray' }));
     play(ms);
     for (let i = 0; i < ms.length; i++) {
@@ -278,10 +270,10 @@ export function mount(root, store) {
   const tv = el('dialog', { class: 'xm-d xm-tv', 'aria-label': 'Mooners Christmas cartoon' });
   tv.addEventListener('close', () => { const v = tv.querySelector('video'); if (v) v.pause(); tv.textContent = ''; });
   const film = el('button', { type: 'button', class: 'xm-film', onclick: () => {
-    const v = el('video', { src: new URL('cartoon.mp4?v=1', import.meta.url).href, controls: true, playsinline: true, onended: () => tv.close() });
+    const v = el('video', { src: new URL('cartoon.mp4?v=2', import.meta.url).href, controls: true, playsinline: true, onended: () => tv.close() });
     tv.append(el('button', { type: 'button', text: 'Close', onclick: () => tv.close() }), v); tv.showModal(); v.play().catch(() => {});
-  } }, el('img', { src: new URL('cartoon.jpg?v=1', import.meta.url).href, alt: '', width: 360, height: 640 }),
-  el('span', null, el('b', { text: 'Mooners: Santa Squad' }), el('span', { text: '▶ Watch the cartoon · 33 seconds, sound on' })));
+  } }, el('img', { src: new URL('cartoon.jpg?v=2', import.meta.url).href, alt: '', width: 360, height: 640 }),
+  el('span', null, el('b', { text: 'Mooners: Santa Squad' }), el('span', { text: '▶ Watch the cartoon · 36 seconds, sound on' })));
   root.textContent = ''; root.className = 'xm';
   root.append(film, live, el('h2', { class: 'xm-h', text: 'Plan for today' }),
     el('ol', { class: 'xm-plan' }, PLAN.map((r) => el('li', null, el('time', { text: r[0] }), el('div', null, el('b', { text: r[1] }), r[2] ? el('span', { text: r[2] }) : null)))),
