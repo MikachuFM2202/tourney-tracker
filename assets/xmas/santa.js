@@ -1,6 +1,6 @@
 /* Christmas tab: Secret Santa draw. The draw itself runs on the small server in santa-worker/.
    The spin is a 1960s TV scene change: a head flies at the screen, spinning, over a sunburst. */
-import { mountGames } from './games.js?v=2';
+import { mountGames } from './games.js?v=3';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const API = LOCAL ? 'http://localhost:8787' : 'https://casual-sg-santa.mikachufm2202.workers.dev';
@@ -19,6 +19,11 @@ const PEOPLE = [
   { id: 'jolene', n: 'Jolene', c: '#0e7490', hat: [50, -14, 0] },
 ];
 const BY = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
+const HUES = ['#b4235a', '#15803d', '#1d4ed8', '#a16207', '#6d28d9', '#0f766e', '#be3a1e', '#475569'];
+function meet(list) { // people added on the site join the same lists the draw and the games use
+  list.forEach((x) => { if (!BY[x.id]) PEOPLE.push(BY[x.id] = { id: x.id, n: x.n, more: 1, c: HUES[parseInt(x.id.slice(1, 7), 16) % HUES.length], hat: [50, -14, 0] }); });
+  for (let i = PEOPLE.length - 1; i >= 0; i--) if (PEOPLE[i].more && !list.some((x) => x.id === PEOPLE[i].id)) PEOPLE.splice(i, 1);
+}
 const PLAN = [
   ['7:45 am', 'Meet at ECP', 'Meeting spot to be confirmed in the chat'],
   ['8:00 am', 'Simple volleyball', ''],
@@ -45,6 +50,8 @@ const CSS = `
 .xm-head .ini{position:absolute;inset:9%;border-radius:50%;border:max(4px,.05em) solid #fff;display:grid;place-items:center;color:#fff;font-family:var(--display);font-weight:800;container-type:size}
 .xm-head .ini i{font-style:normal;font-size:56cqh;line-height:1}
 .xm-head svg{position:absolute;width:var(--w);transform:translateX(-50%) rotate(var(--r));left:var(--x);top:var(--y)}
+.xm-news{background:#fff3c4;color:#4a3500;border-radius:16px;padding:12px 16px;font-weight:700}
+.xm-rows{display:grid;gap:6px;margin-top:8px}.xm-two{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.xm-rows b{min-width:0;overflow-wrap:anywhere}.xm-card h2{max-width:100%;overflow-wrap:anywhere}
 .xm-mix{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .xm-bar{height:10px;border-radius:9px;background:var(--surface-2);overflow:hidden}.xm-bar i{display:block;height:100%;background:var(--c2);transition:width .6s var(--ease)}
 .xm-plan{list-style:none;margin:0;padding:0;border-radius:24px;background:var(--surface);overflow:hidden}
@@ -130,7 +137,25 @@ export function mount(root, store) {
     } catch (e) { return { ok: false, body: { error: 'offline' } }; } finally { clearTimeout(t); }
   }
   let shown = '', seq = 0;
-  function take(s) { st = s; down = false; seq++; paint(); }
+  let news = {}, asked = 0; // news: names on this phone whose person changed
+  function take(s) {
+    const old = st && (s.shuffled !== st.shuffled || s.list !== st.list);
+    meet(s.people); st = s; down = false; seq++;
+    if (!busy) {
+      s.people.forEach((x) => { if (!x.drawn) { store.set(key(x.id), ''); delete news[x.id]; } }); // nothing to show for a name that has not drawn
+      if (old && dlg.open) dlg.close(); // the person on screen may be out of date
+      if (s.list !== asked) { asked = s.list; look(); }
+    }
+    paint();
+  }
+  async function look() {
+    for (const x of st.people) {
+      const claim = x.drawn && store.get(key(x.id)); if (!claim) continue;
+      const r = await call('/mine', { id: x.id, claim });
+      if (!r.ok) asked = 0; else if (r.body.changed) news[x.id] = 1;
+    }
+    paint();
+  }
   async function poll() {
     if (!root.isConnected || document.hidden) return;
     const n = seq, r = await call('/state');
@@ -139,7 +164,8 @@ export function mount(root, store) {
   }
 
   function paint() {
-    const sig = JSON.stringify([st, down, mixMsg, PEOPLE.map((p) => !!store.get(key(p.id)))]);
+    paintWho();
+    const sig = JSON.stringify([st, down, mixMsg, news, PEOPLE.map((p) => !!store.get(key(p.id)))]);
     if (sig === shown) return;
     shown = sig;
     live.textContent = '';
@@ -154,11 +180,12 @@ export function mount(root, store) {
       el('p', { class: 'note', text: 'Tap your own name to find out who you are buying for. Sound on! Only your phone can see your person, so keep it secret.' }),
       el('p', { role: 'status' }, el('b', { text: `${n} of ${inn.length} have drawn` }), down ? ' · No connection, this may be out of date' : ''),
       st.shuffled ? el('p', { class: 'note', text: 'Reshuffled at ' + new Date(st.shuffled).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '. Any person you got before that no longer counts, so draw again.' }) : null,
+      Object.keys(news).length ? el('p', { class: 'xm-news', role: 'alert', text: 'The list changed, so ' + Object.keys(news).map((id) => BY[id].n).join(' and ') + ' now has a different person. Tap the name to see who.' }) : null,
       el('div', { class: 'xm-bar' }, el('i', { style: `width:${inn.length ? n / inn.length * 100 : 0}%` })),
       el('div', { class: 'xm-grid' }, st.people.map((x) => {
         const p = BY[x.id], mine = x.drawn && !!store.get(key(x.id));
         return el('button', { type: 'button', class: 'xm-p' + (x.in ? '' : ' off') + (x.drawn ? ' done' : '') + (mine ? ' mine' : ''), disabled: !x.in || (x.drawn && !mine), onclick: () => (mine ? again(p) : ask(p)) },
-          head(p), el('b', { text: p.n }), el('small', { text: !x.in ? 'Not confirmed yet' : mine ? 'Tap to see your person' : x.drawn ? 'Has drawn ✓' : 'Tap to draw' }));
+          head(p), el('b', { text: p.n }), el('small', { text: !x.in ? 'Not in the draw' : mine ? (news[x.id] ? 'New person! Tap to see' : 'Tap to see your person') : x.drawn ? 'Has drawn ✓' : 'Tap to draw' }));
       })),
       el('div', { class: 'xm-mix' }, two('🔄 Reshuffle everyone', reshuffle), el('p', { class: 'note', role: 'status', text: mixMsg || 'Clears every draw, so everyone has to draw again.' }))].filter(Boolean));
     paintOrg();
@@ -174,7 +201,7 @@ export function mount(root, store) {
   function again(p) { card(head(p), el('p', { text: 'Make sure nobody is looking.' }), el('h2', { text: p.n }), el('button', { type: 'button', text: 'Show my person', onclick: () => go(p, false) }), shut('Go back')); }
   const WHY = {
     taken: (p) => `${p.n} already drew on another phone. If that was not you, ask Mika to release your name.`,
-    out: (p) => `${p.n} is not in the draw yet. Ask Mika to add you.`,
+    out: (p) => `${p.n} is not in the draw. Open “Who is coming?” to put the name back.`,
     nobody: () => 'There is nobody left to draw. Ask Mika to check the list.',
     offline: () => 'No connection. Your draw is safe. Try again when you have signal.',
   };
@@ -196,6 +223,8 @@ export function mount(root, store) {
     const to = BY[r.body.to];
     if (spin) await show(to);
     busy = false;
+    delete news[p.id];
+    if (st.shuffled > r.body.state.shuffled || st.list > r.body.state.list) { dlg.close(); poll(); return; } // changed while the heads were spinning
     take(r.body.state);
     if (!dlg.open) return;
     card(el('p', { text: `${p.n}, you are Secret Santa for` }), head(to), el('h2', { text: to.n }),
@@ -230,8 +259,31 @@ export function mount(root, store) {
     if (r.ok) take(r.body.state); else { paint(); poll(); }
   }
 
+  /* ---------- who is coming: open to everyone ---------- */
+  const WHO = { name: 'Use a name with 1 to 14 letters or numbers.', exists: 'That name is already on the list.', full: 'The list is full.', few: 'At least 2 people must stay in.', revealed: 'The pairs are already shown to everyone, so the list is locked.', offline: 'No connection. Nothing was changed.' };
+  const field = el('input', { class: 'field', maxlength: '14', placeholder: 'Name', 'aria-label': 'Name to add', autocomplete: 'off' }), said = el('p', { class: 'note', role: 'status' }), rows = el('div', { class: 'xm-rows' });
+  const who = el('details', { class: 'xm-org' }, el('summary', { text: 'Who is coming? Add or take out people' }),
+    el('p', { class: 'note', text: 'You can change this after people draw. As few people as possible get someone new, and only their own phone tells them.' }),
+    el('form', { onsubmit: async (e) => { e.preventDefault(); if (await list('add', null, field.value)) field.value = ''; } }, field, el('button', { class: 'btn', text: 'Add' })), said, rows);
+  async function list(action, id, n) {
+    const r = await call('/people', { action, id, n });
+    const nm = n ? n.trim() : BY[id].n;
+    said.textContent = r.ok ? { add: `${nm} is in the draw.`, in: `${nm} is back in the draw.`, out: `${nm} is out of the draw.`, remove: `${nm} is off the list.` }[action] : WHO[r.body.error] || 'That did not work. Try again.';
+    if (r.ok) take(r.body.state);
+    return r.ok;
+  }
+  let whoSig = '';
+  function paintWho() {
+    const sig = st ? JSON.stringify([st.people.map((x) => [x.id, x.in]), st.revealed]) : '';
+    if (sig === whoSig) return;
+    whoSig = sig; who.hidden = !st || st.revealed;
+    rows.replaceChildren(...(st ? st.people : []).map((x) => el('div', { class: 'r' }, el('b', { text: BY[x.id].n + (x.in ? '' : ' · not in the draw') }), el('span', { class: 'xm-two' },
+      x.in ? two('Take out', () => list('out', x.id)) : el('button', { type: 'button', class: 'btn', text: 'Put in', onclick: () => list('in', x.id) }),
+      BY[x.id].more && !x.in ? two('Delete', () => list('remove', x.id)) : null))));
+  }
+
   /* ---------- organiser ---------- */
-  const NOPE = { password: 'That password is not right.', wait: 'Too many wrong passwords. Wait 10 minutes.', involved: 'Someone has already drawn them, or they have drawn. Reset the draw to take them out.', stuck: 'That would leave one person with only themselves to draw. Reset the draw first.', offline: 'No connection. Nothing was changed.' };
+  const NOPE = { password: 'That password is not right.', wait: 'Too many wrong passwords. Wait 10 minutes.', offline: 'No connection. Nothing was changed.' };
   async function act(action, id) {
     const r = await call('/admin', { pw, action, id });
     if (!r.ok) { if (r.body.error === 'password') pw = ''; orgMsg = NOPE[r.body.error] || 'That did not work.'; paintOrg(true); return; }
@@ -257,14 +309,13 @@ export function mount(root, store) {
       org.append(el('form', { onsubmit: (e) => { e.preventDefault(); pw = f.value; act('check'); } }, f, el('button', { class: 'btn', text: 'Open' })));
       return;
     }
-    org.append(st.people.map((x) => el('div', { class: 'r' }, el('b', { text: BY[x.id].n + (x.in ? x.drawn ? ' · has drawn' : '' : ' · not in') }),
-      x.drawn ? two('Release name', () => act('release', x.id)) : el('button', { type: 'button', class: 'btn', text: x.in ? 'Take out' : 'Add to draw', onclick: () => act(x.in ? 'out' : 'in', x.id) }))).reduce((f, n) => (f.append(n), f), document.createDocumentFragment()));
+    org.append(...st.people.filter((x) => x.drawn).map((x) => el('div', { class: 'r' }, el('b', { text: BY[x.id].n + ' · has drawn' }), two('Release name', () => act('release', x.id)))));
     org.append(el('p', { class: 'note', text: 'Release a name if the wrong person tapped it. The right person then draws again and gets the same result.' }),
       el('div', { class: 'r' }, two(st.revealed ? 'Hide who got who' : 'Reveal who got who to everyone', () => act(st.revealed ? 'hide' : 'reveal')), two('Reset the whole draw', () => act('reset'))));
   }
 
   root.textContent = ''; root.className = 'xm';
-  root.append(live, el('h2', { class: 'xm-h', text: 'Plan for today' }),
+  root.append(live, who, el('h2', { class: 'xm-h', text: 'Plan for today' }),
     el('ol', { class: 'xm-plan' }, PLAN.map((r) => el('li', null, el('time', { text: r[0] }), el('div', null, el('b', { text: r[1] }), r[2] ? el('span', { text: r[2] }) : null)))),
     el('h2', { class: 'xm-h', text: 'Mini games' }), mountGames({ el, head, people: PEOPLE, hat: HAT, pic: PIC, store }), org, dlg);
   paint(); paintOrg(true); poll();
