@@ -4,6 +4,7 @@
    GET  /state                    who is in, who has drawn (never who got whom, until the reveal)
    POST /draw  {id, claim}        draw for id. The phone makes up `claim` and keeps it: the same
                                   claim always gets the same answer, any other claim is refused.
+   POST /shuffle                  open to everyone: clears all draws, keeps who is in
    POST /admin {pw, action, id}   in | out | release | reveal | hide | reset */
 import { DurableObject } from 'cloudflare:workers';
 
@@ -41,7 +42,7 @@ export class Draw extends DurableObject {
   view(s) {
     return {
       people: PEOPLE.map((id) => ({ id, in: s.in.includes(id), drawn: !!s.claim[id] })),
-      revealed: s.revealed, pairs: s.revealed ? s.to : null,
+      revealed: s.revealed, pairs: s.revealed ? s.to : null, shuffled: s.shuffled || 0,
     };
   }
   async state() { return { status: 200, body: this.view(this.load()) }; }
@@ -59,6 +60,14 @@ export class Draw extends DurableObject {
     s.claim[id] = claim;
     this.keep(s);
     return { status: 200, body: { to: s.to[id], state: this.view(s) } };
+  }
+
+  async shuffle() {
+    const s = this.load();
+    if (s.revealed) return no(409, 'revealed');
+    const next = { ...fresh(), in: s.in, shuffled: Date.now() };
+    this.keep(next);
+    return { status: 200, body: { state: this.view(next) } };
   }
 
   async admin(pw, action, id) {
@@ -97,6 +106,7 @@ export default {
     const path = new URL(req.url).pathname, draw = env.DRAW.get(env.DRAW.idFromName('2026'));
     if (req.method === 'GET' && path === '/state') return send(await draw.state());
     if (req.method !== 'POST' || !okOrigin) return send(no(404, 'not found'));
+    if (path === '/shuffle') return send(await draw.shuffle());
     let b;
     try { b = await req.json(); } catch { b = null; }
     if (!b || typeof b !== 'object') return send(no(400, 'bad'));

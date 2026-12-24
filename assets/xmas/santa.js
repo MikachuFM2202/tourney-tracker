@@ -4,8 +4,6 @@ import { mountGames } from './games.js?v=2';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const API = LOCAL ? 'http://localhost:8787' : 'https://casual-sg-santa.mikachufm2202.workers.dev';
-/* the spin sound swells and fades once per head. SWELL = [start, length] in seconds of that part of the file */
-const SOUND = new URL('spin.mp3?v=1', import.meta.url).href, SWELL = [0.1, 1.45];
 const PIC = (id) => new URL(id + '.webp?v=2', import.meta.url).href;
 /* photos already wear a hat; the letters get a drawn one: [centre x %, top %, turn in degrees, width % if not 66] */
 const PEOPLE = [
@@ -47,6 +45,7 @@ const CSS = `
 .xm-head .ini{position:absolute;inset:9%;border-radius:50%;border:max(4px,.05em) solid #fff;display:grid;place-items:center;color:#fff;font-family:var(--display);font-weight:800;container-type:size}
 .xm-head .ini i{font-style:normal;font-size:56cqh;line-height:1}
 .xm-head svg{position:absolute;width:var(--w);transform:translateX(-50%) rotate(var(--r));left:var(--x);top:var(--y)}
+.xm-mix{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .xm-bar{height:10px;border-radius:9px;background:var(--surface-2);overflow:hidden}.xm-bar i{display:block;height:100%;background:var(--c2);transition:width .6s var(--ease)}
 .xm-plan{list-style:none;margin:0;padding:0;border-radius:24px;background:var(--surface);overflow:hidden}
 .xm-plan li{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}.xm-plan li:first-child{border:0}
@@ -57,9 +56,6 @@ const CSS = `
 .xm-org{background:var(--surface);border-radius:24px;padding:14px 18px}.xm-org summary{font-weight:700;cursor:pointer}
 .xm-org form,.xm-org .r{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.xm-org .r b{flex:1 1 6rem}
 .xm-msg{font-weight:600;color:var(--err)}.xm-msg:empty{display:none}
-.xm-film{display:flex;align-items:center;gap:16px;width:100%;border:0;border-radius:24px;background:#a3121d;color:#fff;padding:12px;text-align:left}
-.xm-film img{width:84px;height:auto;aspect-ratio:9/16;border-radius:14px;display:block;flex:none}.xm-film b{display:block;font-family:var(--display);font-size:24px;line-height:1.1}.xm-film span span{display:block;font-weight:600;margin-top:6px}
-.xm-tv video{width:100%;height:100%;object-fit:contain;background:#000;display:block}.xm-tv button{position:absolute;z-index:1;right:14px;top:calc(14px + env(safe-area-inset-top,0px));border:0;border-radius:999px;padding:10px 18px;font-weight:800;background:#fff;color:#8d0f19}
 dialog.xm-d{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;margin:0;overflow:hidden;background:#a3121d;color:#fff}
 .xm-ray{position:absolute;left:50%;top:50%;width:250vmax;height:250vmax;margin:-125vmax;background:repeating-conic-gradient(#c81e2a 0 15deg,#0f7a43 15deg 30deg);animation:xmr 9s linear infinite;will-change:transform}
 .xm-ray::after{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(255,226,130,.85) 0,rgba(255,226,130,0) 24%)}
@@ -92,14 +88,10 @@ function head(p) {
   return s;
 }
 
-/* ---------- sound: the spin file, plus a chord and bells for the landing ---------- */
-let ac = null, raw = null, swirl = null, ready = null;
+/* ---------- sound: a chord and bells when your person lands, made in the browser ---------- */
+let ac = null;
 function wake() { // must run inside a tap, or phones keep the sound off
-  try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    ac.resume();
-    if (!ready && raw) ready = raw.then((b) => b && ac.decodeAudioData(b.slice(0))).then((b) => { swirl = b || null; }).catch(() => { ready = null; });
-  } catch (e) { ac = null; }
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; }
 }
 function env(t, a, d, v, to) { const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(to); return g; }
 function brass(t, notes, d, v, out) {
@@ -110,22 +102,17 @@ function brass(t, notes, d, v, out) {
 }
 function bell(t, v, out) { [2093, 3520, 5274, 6645].forEach((hz, i) => { const o = ac.createOscillator(); o.frequency.value = hz; o.connect(env(t, 0.004, 0.22 - i * 0.03, v / (i + 1), out)); o.start(t); o.stop(t + 0.3); }); }
 let bus = null;
-function play(ms) { // ms = length of each pass; the file is sped up or slowed so one swell fits one pass
+function play(ms) { // ms = length of each pass; the last one is the landing
   if (!ac) return;
   bus = ac.createDynamicsCompressor(); bus.connect(ac.destination);
-  let t = ac.currentTime + 0.02;
-  ms.forEach((m, i) => {
-    const d = m / 1000;
-    if (swirl) { const s = ac.createBufferSource(); s.buffer = swirl; s.playbackRate.value = SWELL[1] / d; s.connect(bus); s.start(t, SWELL[0], SWELL[1]); }
-    if (i === ms.length - 1) { brass(t + d * 0.7, [48, 60, 64, 67, 72, 76], 1.5, 0.16, bus); for (let k = 0; k < 12; k++) bell(t + d * 0.7 + k * 0.13, 0.09 * (1 - k / 14), bus); }
-    t += d;
-  });
+  const t = ac.currentTime + 0.02 + (ms.reduce((a, b) => a + b) - ms[ms.length - 1] * 0.3) / 1000;
+  brass(t, [48, 60, 64, 67, 72, 76], 1.5, 0.16, bus);
+  for (let k = 0; k < 12; k++) bell(t + k * 0.13, 0.09 * (1 - k / 14), bus);
 }
 function hush() { if (bus) { bus.disconnect(); bus = null; } }
 
 export function mount(root, store) {
   if (!document.getElementById('xm-css')) document.head.append(el('style', { id: 'xm-css', text: CSS }));
-  raw = raw || fetch(SOUND).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   PEOPLE.forEach((p) => { if (p.pic) new Image().src = PIC(p.id); });
   let st = null, down = false, pw = '', orgMsg = '', busy = false;
   const live = el('div', { class: 'xm' }), org = el('details', { class: 'xm-org' }), dlg = el('dialog', { class: 'xm-d', 'aria-label': 'Secret Santa draw' });
@@ -152,7 +139,7 @@ export function mount(root, store) {
   }
 
   function paint() {
-    const sig = JSON.stringify([st, down, PEOPLE.map((p) => !!store.get(key(p.id)))]);
+    const sig = JSON.stringify([st, down, mixMsg, PEOPLE.map((p) => !!store.get(key(p.id)))]);
     if (sig === shown) return;
     shown = sig;
     live.textContent = '';
@@ -163,15 +150,17 @@ export function mount(root, store) {
         el('span', null, head(BY[p.id]), BY[p.id].n), el('em', { text: 'gives to' }), el('span', null, head(BY[st.pairs[p.id]]), BY[st.pairs[p.id]].n)))));
       paintOrg(); return;
     }
-    live.append(el('h2', { class: 'xm-h', text: 'Who are you?' }),
+    live.append(...[el('h2', { class: 'xm-h', text: 'Who are you?' }),
       el('p', { class: 'note', text: 'Tap your own name to find out who you are buying for. Sound on! Only your phone can see your person, so keep it secret.' }),
       el('p', { role: 'status' }, el('b', { text: `${n} of ${inn.length} have drawn` }), down ? ' · No connection, this may be out of date' : ''),
+      st.shuffled ? el('p', { class: 'note', text: 'Reshuffled at ' + new Date(st.shuffled).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '. Any person you got before that no longer counts, so draw again.' }) : null,
       el('div', { class: 'xm-bar' }, el('i', { style: `width:${inn.length ? n / inn.length * 100 : 0}%` })),
       el('div', { class: 'xm-grid' }, st.people.map((x) => {
         const p = BY[x.id], mine = x.drawn && !!store.get(key(x.id));
         return el('button', { type: 'button', class: 'xm-p' + (x.in ? '' : ' off') + (x.drawn ? ' done' : '') + (mine ? ' mine' : ''), disabled: !x.in || (x.drawn && !mine), onclick: () => (mine ? again(p) : ask(p)) },
           head(p), el('b', { text: p.n }), el('small', { text: !x.in ? 'Not confirmed yet' : mine ? 'Tap to see your person' : x.drawn ? 'Has drawn ✓' : 'Tap to draw' }));
-      })));
+      })),
+      el('div', { class: 'xm-mix' }, two('🔄 Reshuffle everyone', reshuffle), el('p', { class: 'note', role: 'status', text: mixMsg || 'Clears every draw, so everyone has to draw again.' }))].filter(Boolean));
     paintOrg();
   }
 
@@ -205,7 +194,7 @@ export function mount(root, store) {
       poll(); return;
     }
     const to = BY[r.body.to];
-    if (spin) { await Promise.race([ready, wait(1500)]); await show(to); } // give the sound a moment to load
+    if (spin) await show(to);
     busy = false;
     take(r.body.state);
     if (!dlg.open) return;
@@ -231,6 +220,14 @@ export function mount(root, store) {
       if (!last) f.remove();
     }
     await wait(500);
+  }
+
+  let mixMsg = '';
+  async function reshuffle() {
+    const r = await call('/shuffle', {});
+    mixMsg = r.ok ? 'Done. Everyone can draw again.' : r.body.error === 'offline' ? 'No connection. Nothing was changed.' : 'That did not work. Refresh the page and try again.';
+    shown = '';
+    if (r.ok) take(r.body.state); else { paint(); poll(); }
   }
 
   /* ---------- organiser ---------- */
@@ -266,18 +263,10 @@ export function mount(root, store) {
       el('div', { class: 'r' }, two(st.revealed ? 'Hide who got who' : 'Reveal who got who to everyone', () => act(st.revealed ? 'hide' : 'reveal')), two('Reset the whole draw', () => act('reset'))));
   }
 
-  /* the cartoon loads only when someone taps it */
-  const tv = el('dialog', { class: 'xm-d xm-tv', 'aria-label': 'Mooners Christmas cartoon' });
-  tv.addEventListener('close', () => { const v = tv.querySelector('video'); if (v) v.pause(); tv.textContent = ''; });
-  const film = el('button', { type: 'button', class: 'xm-film', onclick: () => {
-    const v = el('video', { src: new URL('cartoon.mp4?v=2', import.meta.url).href, controls: true, playsinline: true, onended: () => tv.close() });
-    tv.append(el('button', { type: 'button', text: 'Close', onclick: () => tv.close() }), v); tv.showModal(); v.play().catch(() => {});
-  } }, el('img', { src: new URL('cartoon.jpg?v=2', import.meta.url).href, alt: '', width: 360, height: 640 }),
-  el('span', null, el('b', { text: 'Mooners: Santa Squad' }), el('span', { text: '▶ Watch the cartoon · 36 seconds, sound on' })));
   root.textContent = ''; root.className = 'xm';
-  root.append(film, live, el('h2', { class: 'xm-h', text: 'Plan for today' }),
+  root.append(live, el('h2', { class: 'xm-h', text: 'Plan for today' }),
     el('ol', { class: 'xm-plan' }, PLAN.map((r) => el('li', null, el('time', { text: r[0] }), el('div', null, el('b', { text: r[1] }), r[2] ? el('span', { text: r[2] }) : null)))),
-    el('h2', { class: 'xm-h', text: 'Mini games' }), mountGames({ el, head, people: PEOPLE, hat: HAT, pic: PIC, store }), org, dlg, tv);
+    el('h2', { class: 'xm-h', text: 'Mini games' }), mountGames({ el, head, people: PEOPLE, hat: HAT, pic: PIC, store }), org, dlg);
   paint(); paintOrg(true); poll();
   setInterval(poll, 5000);
   document.addEventListener('visibilitychange', poll);
