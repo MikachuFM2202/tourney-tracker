@@ -1,2 +1,4 @@
 .DS_Store
 _items/
+santa-worker/.dev.vars
+santa-worker/.wrangler/

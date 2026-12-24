@@ -966,7 +966,7 @@ dialog.pop.turn { --H: 100vw; width: 100dvh; height: 100vw; inset: 0 auto auto 0
   function sget(k) { try { var v = sessionStorage.getItem(k); return v == null ? mem[k] : v; } catch (e) { return mem[k]; } }
   function sset(k, v) { mem[k] = v; try { sessionStorage.setItem(k, v); } catch (e) {} }
 
-  var NAV = [['cat3', 'CAT 3.0'], ['cat2', 'Past Tournaments'], ['gallery', 'Gallery'], ['rules', 'Rules']];
+  var NAV = [['christmas', '🎄 Christmas'], ['cat3', 'CAT 3.0'], ['cat2', 'Past Tournaments'], ['gallery', 'Gallery'], ['rules', 'Rules']];
   /* sub-tabs sit under a main tab */
   var SUB = { past: 'cat2', 'tournament-rules': 'cat2', 'rules-3v3': 'rules', rotation: 'rules' };
   var CAT2_SUB = [['cat2', 'Scores and schedule'], ['tournament-rules', 'Tournament rules']];
@@ -974,7 +974,7 @@ dialog.pop.turn { --H: 100vw; width: 100dvh; height: 100vw; inset: 0 auto auto 0
   var RULE_SUB = [['rules', '2v2 rules'], ['rules-3v3', '3v3 rules'], ['rotation', 'Rotation']];
   /* links from before the rename still work */
   var OLD = { cat1: 'past', previous: 'past' };
-  function known(k) { return k === 'cat3' || k === 'cat2' || k === 'past' || k === 'gallery' || k === 'rules' || k === 'terms' || SUB.hasOwnProperty(k); }
+  function known(k) { return k === 'christmas' || k === 'cat3' || k === 'cat2' || k === 'past' || k === 'gallery' || k === 'rules' || k === 'terms' || SUB.hasOwnProperty(k); }
   function hashPage() { var k = location.hash.slice(1); return known(k) ? k : OLD[k] || null; }
   var page = hashPage() || sget('cat.page') || 'cat3';
   page = OLD[page] || page;
@@ -1634,6 +1634,7 @@ dialog.pop.turn { --H: 100vw; width: 100dvh; height: 100vw; inset: 0 auto auto 0
       else if (page === 'rules' || SUB[page] === 'rules') renderRules();
       else if (page === 'tournament-rules') renderTourRules();
       else if (page === 'cat3') renderSoon();
+      else if (page === 'christmas') renderXmas();
       else renderTour();
     }
     reveal();
@@ -1728,6 +1729,22 @@ dialog.pop.turn { --H: 100vw; width: 100dvh; height: 100vw; inset: 0 auto auto 0
         h('a', { class: 'pill', href: '#gallery', onclick: function () { galKey = 'cat2'; sset('cat.gal', galKey); }, text: 'Photos' })),
       gameSection(),
       footer()));
+  }
+
+  /* ---------- Christmas: Secret Santa draw, in assets/xmas/santa.js (a module, loaded on first view).
+     Its element lives outside render(), so a re-render does not stop a spin. */
+  var XM = null, xmLive = null;
+  function renderXmas() {
+    if (!XM) {
+      XM = h('div', null, h('p', { class: 'note', text: 'Loading the draw…' }));
+      import('./assets/xmas/santa.js?v=1').then(function (m) { xmLive = m.mount(XM, { get: lget, set: lset }); }).catch(function (e) {
+        console.error('christmas failed', e);
+        XM.textContent = ''; XM.appendChild(h('p', { class: 'note', text: 'The draw could not load. Check the connection and reload the page.' }));
+      });
+    }
+    root.appendChild(pageHead('Friday 25 December 2026 · ECP', 'Secret Santa', 'Volleyball, a $5 surprise gift and lunch. Tap your name to find out who you are buying for.'));
+    root.appendChild(h('div', { class: 'wrap' }, XM, footer()));
+    if (xmLive) xmLive.refresh();
   }
 
   /* ---------- mini game: 3D serve practice, in assets/serve3d.js (a module, loaded on first view).

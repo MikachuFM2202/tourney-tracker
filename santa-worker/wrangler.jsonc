@@ -1,0 +1,11 @@
+// Secret Santa draw for the #christmas tab. Deploy from this folder: npx wrangler deploy
+// The organiser password is a secret, never in this file: npx wrangler secret put ADMIN_PW
+{
+  "name": "casual-sg-santa",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-21",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "DRAW", "class_name": "Draw" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Draw"] }]
+}
