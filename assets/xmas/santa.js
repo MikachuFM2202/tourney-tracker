@@ -57,6 +57,9 @@ const CSS = `
 .xm-org{background:var(--surface);border-radius:24px;padding:14px 18px}.xm-org summary{font-weight:700;cursor:pointer}
 .xm-org form,.xm-org .r{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.xm-org .r b{flex:1 1 6rem}
 .xm-msg{font-weight:600;color:var(--err)}.xm-msg:empty{display:none}
+.xm-film{display:flex;align-items:center;gap:16px;width:100%;border:0;border-radius:24px;background:#a3121d;color:#fff;padding:12px;text-align:left}
+.xm-film img{width:84px;height:auto;aspect-ratio:9/16;border-radius:14px;display:block;flex:none}.xm-film b{display:block;font-family:var(--display);font-size:24px;line-height:1.1}.xm-film span span{display:block;font-weight:600;margin-top:6px}
+.xm-tv video{width:100%;height:100%;object-fit:contain;background:#000;display:block}.xm-tv button{position:absolute;z-index:1;right:14px;top:calc(14px + env(safe-area-inset-top,0px));border:0;border-radius:999px;padding:10px 18px;font-weight:800;background:#fff;color:#8d0f19}
 dialog.xm-d{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;margin:0;overflow:hidden;background:#a3121d;color:#fff}
 .xm-ray{position:absolute;left:50%;top:50%;width:250vmax;height:250vmax;margin:-125vmax;background:repeating-conic-gradient(#c81e2a 0 15deg,#0f7a43 15deg 30deg);animation:xmr 9s linear infinite;will-change:transform}
 .xm-ray::after{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(255,226,130,.85) 0,rgba(255,226,130,0) 24%)}
@@ -271,10 +274,18 @@ export function mount(root, store) {
       el('div', { class: 'r' }, two(st.revealed ? 'Hide who got who' : 'Reveal who got who to everyone', () => act(st.revealed ? 'hide' : 'reveal')), two('Reset the whole draw', () => act('reset'))));
   }
 
+  /* the cartoon loads only when someone taps it */
+  const tv = el('dialog', { class: 'xm-d xm-tv', 'aria-label': 'Mooners Christmas cartoon' });
+  tv.addEventListener('close', () => { const v = tv.querySelector('video'); if (v) v.pause(); tv.textContent = ''; });
+  const film = el('button', { type: 'button', class: 'xm-film', onclick: () => {
+    const v = el('video', { src: new URL('cartoon.mp4?v=1', import.meta.url).href, controls: true, playsinline: true, onended: () => tv.close() });
+    tv.append(el('button', { type: 'button', text: 'Close', onclick: () => tv.close() }), v); tv.showModal(); v.play().catch(() => {});
+  } }, el('img', { src: new URL('cartoon.jpg?v=1', import.meta.url).href, alt: '', width: 360, height: 640 }),
+  el('span', null, el('b', { text: 'Mooners: Santa Squad' }), el('span', { text: '▶ Watch the cartoon · 33 seconds, sound on' })));
   root.textContent = ''; root.className = 'xm';
-  root.append(live, el('h2', { class: 'xm-h', text: 'Plan for today' }),
+  root.append(film, live, el('h2', { class: 'xm-h', text: 'Plan for today' }),
     el('ol', { class: 'xm-plan' }, PLAN.map((r) => el('li', null, el('time', { text: r[0] }), el('div', null, el('b', { text: r[1] }), r[2] ? el('span', { text: r[2] }) : null)))),
-    el('h2', { class: 'xm-h', text: 'Mini games' }), mountGames({ el, head, people: PEOPLE, hat: HAT, pic: PIC, store }), org, dlg);
+    el('h2', { class: 'xm-h', text: 'Mini games' }), mountGames({ el, head, people: PEOPLE, hat: HAT, pic: PIC, store }), org, dlg, tv);
   paint(); paintOrg(true); poll();
   setInterval(poll, 5000);
   document.addEventListener('visibilitychange', poll);
