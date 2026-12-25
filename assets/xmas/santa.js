@@ -24,6 +24,20 @@ function meet(list) { // people added on the site join the same lists the draw a
   list.forEach((x) => { if (!BY[x.id]) PEOPLE.push(BY[x.id] = { id: x.id, n: x.n, more: 1, c: HUES[parseInt(x.id.slice(1, 7), 16) % HUES.length], hat: [50, -14, 0] }); });
   for (let i = PEOPLE.length - 1; i >= 0; i--) if (PEOPLE[i].more && !list.some((x) => x.id === PEOPLE[i].id)) PEOPLE.splice(i, 1);
 }
+/* the colour the $5 gift must be. Worked out from who gets the gift and the last reshuffle, so it stays the same
+   on every look, and nobody shares a colour until there are more people than colours */
+const COLOURS = [['Red', '#d3202b'], ['Green', '#15803d'], ['Blue', '#1d4ed8'], ['Yellow', '#facc15'], ['Orange', '#f97316'], ['Purple', '#7e22ce'],
+  ['Pink', '#f472b6'], ['White', '#ffffff'], ['Black', '#111111'], ['Brown', '#7c4a21'], ['Gold', '#d4a017'], ['Silver', '#b8c0c8']];
+export function colourFor(id, st) {
+  const mix = COLOURS.slice();
+  let h = (st.shuffled || 0) % 4294967296 >>> 0;
+  for (let i = mix.length - 1; i > 0; i--) {
+    h = (h + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(h ^ (h >>> 15), h | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const j = ((t ^ (t >>> 14)) >>> 0) % (i + 1); [mix[i], mix[j]] = [mix[j], mix[i]];
+  }
+  return mix[Math.max(0, st.people.findIndex((x) => x.id === id)) % mix.length];
+}
 const PLAN = [
   ['7:45 am', 'Meet at ECP', 'Meeting spot to be confirmed in the chat'],
   ['8:00 am', 'Simple volleyball', ''],
@@ -72,6 +86,8 @@ dialog.xm-d{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-
 .xm-card .xm-head:has(svg){margin-top:calc(var(--s)*.26)}
 .xm-card h2{font-family:var(--display);font-weight:800;font-size:clamp(44px,14vw,96px);line-height:.95;letter-spacing:-.03em;text-shadow:0 4px 0 rgba(0,0,0,.3)}
 .xm-card p{font-weight:700;font-size:18px;max-width:30ch;text-shadow:0 1px 3px rgba(0,0,0,.65)}
+.xm-card .xm-col{display:inline-flex;align-items:center;gap:12px;max-width:100%;background:#fff;color:#1a1a1a;border-radius:20px;padding:10px 20px 10px 12px;font-size:20px;font-weight:800;text-shadow:none}
+.xm-col i{flex:none;width:40px;height:40px;border-radius:50%;border:2px solid rgba(0,0,0,.35)}
 .xm-card button{font-weight:800;font-size:17px;border:0;border-radius:999px;padding:14px 28px;background:#fff;color:#8d0f19}
 .xm-card button.q{background:rgba(0,0,0,.45);color:#fff}.xm-card button:focus-visible{outline:3px solid #ffe17a}
 @media(prefers-reduced-motion:reduce){.xm-ray{animation:none}.xm-bar i{transition:none}}`;
@@ -227,8 +243,10 @@ export function mount(root, store) {
     if (st.shuffled > r.body.state.shuffled || st.list > r.body.state.list) { dlg.close(); poll(); return; } // changed while the heads were spinning
     take(r.body.state);
     if (!dlg.open) return;
+    const [cn, hex] = colourFor(to.id, st);
     card(el('p', { text: `${p.n}, you are Secret Santa for` }), head(to), el('h2', { text: to.n }),
-      el('p', { text: '$5 gift. Shopping is 11:00 to 11:45 am. Keep it secret!' }), el('button', { type: 'button', text: 'Got it, hide it', onclick: () => dlg.close() }));
+      el('p', { class: 'xm-col' }, el('i', { style: 'background:' + hex, 'aria-hidden': 'true' }), el('span', { text: `Gift colour: ${cn}` })),
+      el('p', { text: '$5 gift in that colour. Shopping is 11:00 to 11:45 am. Keep it secret!' }), el('button', { type: 'button', text: 'Got it, hide it', onclick: () => dlg.close() }));
   }
   async function show(to) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
